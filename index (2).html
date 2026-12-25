@@ -1,0 +1,1495 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generator Dokumen Word - Data Klien & Undangan</title>
+    <!-- Memuat Tailwind CSS untuk styling modern dan responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Memuat Font Inter dari Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Memuat Lucide Icons untuk ikon antarmuka yang bersih -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Memuat JSZip untuk menggabungkan banyak file .doc ke dalam satu arsip (bisa dibuka di WinRAR/ZIP) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        /* Kustomisasi scrollbar halus pada textarea & preview */
+        textarea::-webkit-scrollbar,
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        textarea::-webkit-scrollbar-track,
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb,
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 8px;
+        }
+        textarea::-webkit-scrollbar-thumb:hover,
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col justify-between selection:bg-blue-100 selection:text-blue-900">
+
+    <!-- Notifikasi Toast (Pengganti alert/confirm) -->
+    <div id="toast-container" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal Konfirmasi Reset Form -->
+    <div id="reset-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-40 hidden items-center justify-center p-4 transition-opacity">
+        <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 transform transition-all scale-95 opacity-0" id="reset-modal-content">
+            <div class="flex items-center gap-3 text-rose-600 mb-3">
+                <div class="p-2.5 bg-rose-100 rounded-xl">
+                    <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+                </div>
+                <h3 class="text-lg font-bold text-slate-900">Reset Semua Input?</h3>
+            </div>
+            <p class="text-slate-600 text-sm leading-relaxed mb-6">
+                Apakah Anda yakin ingin mengosongkan seluruh 7 kolom input di formulir ini? Data yang belum diunduh ke Word akan terhapus.
+            </p>
+            <div class="flex justify-end gap-3">
+                <button id="cancel-reset-btn" class="px-4 py-2.5 text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors">
+                    Batal
+                </button>
+                <button id="confirm-reset-btn" class="px-4 py-2.5 text-sm font-medium text-white bg-rose-600 hover:bg-rose-700 rounded-xl shadow-sm shadow-rose-200 transition-colors">
+                    Ya, Kosongkan Form
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header Aplikasi -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-blue-600 text-white rounded-xl flex items-center justify-center shadow-sm shadow-blue-200 shrink-0">
+                    <i data-lucide="file-text" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">WordBrief Builder</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Formulir Data Klien & Undangan ke Dokumen MS Word</p>
+                </div>
+            </div>
+
+            <!-- Aksi Cepat Header -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Badge Status Simpan Otomatis -->
+                <div class="hidden md:flex items-center gap-2 text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1.5 rounded-full">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span>Auto-Save Aktif</span>
+                </div>
+
+                <!-- Tombol Isi Contoh Data -->
+                <button 
+                    id="sample-btn" 
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/70 rounded-xl transition-colors"
+                    title="Isi otomatis dengan contoh data undangan"
+                >
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>Isi Contoh Data</span>
+                </button>
+
+                <!-- Tombol Reset -->
+                <button 
+                    id="reset-btn" 
+                    type="button"
+                    class="inline-flex items-center gap-1.5 px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-white border border-slate-200 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 rounded-xl transition-colors"
+                    title="Kosongkan semua form"
+                >
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline">Reset Form</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama: 2 Kolom (Kiri: Form 7 Input, Kanan: Live Preview Dokumen Word) -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            
+            <!-- KOLOM KIRI: Formulir 7 Input (7 kolom grid di desktop) -->
+            <div class="lg:col-span-7 flex flex-col gap-5">
+                
+                <!-- Kartu Input 1: Nama File -->
+                <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200/80">
+                    <div class="flex items-center justify-between mb-2">
+                        <label for="input-filename" class="flex items-center gap-2 text-sm font-bold text-slate-800">
+                            <span class="w-6 h-6 rounded-lg bg-blue-100 text-blue-700 text-xs font-bold flex items-center justify-center">1</span>
+                            <span>Nama Folder Klien (Urutan Otomatis)</span>
+                        </label>
+                        <span class="text-xs text-slate-400 font-medium">File di dalam: form.docx</span>
+                    </div>
+                    <div class="relative flex items-center">
+                        <i data-lucide="folder" class="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none"></i>
+                        <input 
+                            type="text" 
+                            id="input-filename" 
+                            placeholder="Contoh: naza & izar"
+                            class="w-full pl-10 pr-24 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        >
+                        <span class="absolute right-3 text-xs font-bold text-slate-500 bg-slate-200/80 px-2 py-0.5 rounded-md">
+                            / form.docx
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Kartu Input 2 - 7: Isi Dokumen -->
+                <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col gap-5">
+                    <div class="border-b border-slate-100 pb-3 flex items-center justify-between">
+                        <div>
+                            <h2 class="text-base font-bold text-slate-900">Detail Konten Dokumen</h2>
+                            <p class="text-xs text-slate-500">Setiap kolom di bawah ini akan otomatis disusun rapi menjadi bagian di file Word.</p>
+                        </div>
+                    </div>
+
+                    <!-- Input 2: Form (Textarea) -->
+                    <div>
+                        <label for="input-form" class="flex items-center gap-2 text-sm font-bold text-slate-800 mb-1.5">
+                            <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">2</span>
+                            <span>Form (Data Utama / Pengantin & Acara)</span>
+                        </label>
+                        <textarea 
+                            id="input-form" 
+                            rows="5"
+                            placeholder="Contoh:&#10;Mempelai Wanita: Rina Amelia, S.Kom (Putri Bpk. Hendra & Ibu Siti)&#10;Mempelai Pria: Budi Santoso, S.T (Putra Bpk. Ahmad & Ibu Dewi)&#10;Akad Nikah: Minggu, 20 Desember 2026 | Pukul 08.00 WIB&#10;Resepsi: Minggu, 20 Desember 2026 | Pukul 11.00 - 14.00 WIB&#10;Lokasi: Gedung Serbaguna Melati, Tulungagung"
+                            class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        ></textarea>
+                    </div>
+
+                    <!-- Input 3: Fitur (Textarea) -->
+                    <div>
+                        <label for="input-fitur" class="flex items-center gap-2 text-sm font-bold text-slate-800 mb-1.5">
+                            <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">3</span>
+                            <span>Fitur Undangan</span>
+                        </label>
+                        <textarea 
+                            id="input-fitur" 
+                            rows="4"
+                            placeholder="Contoh:&#10;- Tema: Luxury Floral Sage Green&#10;- Musik Latar: Instrumental Piano Romantis&#10;- Amplop Digital (BCA & Dana)&#10;- Konfirmasi Kehadiran (RSVP) & Ucapan Doa&#10;- Navigasi Google Maps & Simpan ke Kalender"
+                            class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        ></textarea>
+                    </div>
+
+                    <!-- Grid 2 Kolom untuk Input 4 (Foto) & Input 5 (Video) -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <!-- Input 4: Foto (Text) -->
+                        <div>
+                            <label for="input-foto" class="flex items-center gap-2 text-sm font-bold text-slate-800 mb-1.5">
+                                <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">4</span>
+                                <span>Foto</span>
+                            </label>
+                            <div class="relative flex items-center">
+                                <i data-lucide="image" class="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none"></i>
+                                <input 
+                                    type="text" 
+                                    id="input-foto" 
+                                    placeholder="Link GDrive / Jumlah foto (mis: 12 foto)"
+                                    class="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                                >
+                            </div>
+                        </div>
+
+                        <!-- Input 5: Video (Text) -->
+                        <div>
+                            <label for="input-video" class="flex items-center gap-2 text-sm font-bold text-slate-800 mb-1.5">
+                                <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">5</span>
+                                <span>Video</span>
+                            </label>
+                            <div class="relative flex items-center">
+                                <i data-lucide="video" class="w-4 h-4 text-slate-400 absolute left-3.5 pointer-events-none"></i>
+                                <input 
+                                    type="text" 
+                                    id="input-video" 
+                                    placeholder="Link YouTube / GDrive video prewedding"
+                                    class="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                                >
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Input 6: Love Story (Textarea) -->
+                    <div>
+                        <label for="input-lovestory" class="flex items-center gap-2 text-sm font-bold text-slate-800 mb-1.5">
+                            <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">6</span>
+                            <span>Love Story</span>
+                        </label>
+                        <textarea 
+                            id="input-lovestory" 
+                            rows="4"
+                            placeholder="Contoh:&#10;2021 - Pertama Bertemu: Kami bertemu pertama kali saat kegiatan kampus di Surabaya.&#10;2023 - Menjalin Komitmen: Setelah 2 tahun berteman, kami memutuskan melangkah lebih serius.&#10;2026 - Lamaran: Dengan restu kedua orang tua, kami melangsungkan acara lamaran pada bulan Mei 2026."
+                            class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        ></textarea>
+                    </div>
+
+                    <!-- Input 7: Note (Textarea) -->
+                    <div>
+                        <label for="input-note" class="flex items-center gap-2 text-sm font-bold text-slate-800 mb-1.5">
+                            <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center">7</span>
+                            <span>Note / Catatan Khusus</span>
+                        </label>
+                        <textarea 
+                            id="input-note" 
+                            rows="3"
+                            placeholder="Contoh:&#10;- Mohon nama gelar mempelai ditulis lengkap dan benar.&#10;- Foto utama sampul menggunakan foto nomor 04 dari folder GDrive."
+                            class="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-800 leading-relaxed focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                        ></textarea>
+                    </div>
+
+                </div>
+            </div>
+
+            <!-- KOLOM KANAN: Live Preview Dokumen Word & Tombol Unduh (5 kolom grid di desktop) -->
+            <div class="lg:col-span-5 lg:sticky lg:top-22 flex flex-col gap-4">
+                
+                <!-- Panel Aksi Utama Unduh Word & Pengaturan Format Huruf -->
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="eye" class="w-4 h-4 text-blue-600"></i>
+                            <span class="text-sm font-bold text-slate-800">Pratinjau Dokumen Word</span>
+                        </div>
+                        <span id="preview-filename-badge" class="text-xs font-semibold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg truncate max-w-[200px]">
+                            1. Dokumen_Undangan/form.docx
+                        </span>
+                    </div>
+
+                    <!-- Pengaturan Format Huruf (Standar Awal / Auto Capital / Lower) -->
+                    <div class="bg-slate-50 p-2.5 rounded-xl border border-slate-200/80 flex flex-col gap-1.5">
+                        <div class="flex items-center justify-between">
+                            <span class="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
+                                <i data-lucide="type" class="w-3.5 h-3.5 text-blue-600"></i>
+                                <span>Format Huruf Dokumen</span>
+                            </span>
+                            <span id="case-mode-hint" class="text-[10px] text-slate-400 font-medium">Sesuai ketikan asli</span>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label="Pilihan format huruf">
+                            <button 
+                                type="button" 
+                                data-case-mode="default"
+                                class="case-mode-btn px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-all bg-blue-600 text-white border-blue-600 shadow-xs"
+                            >
+                                Standar Awal
+                            </button>
+                            <button 
+                                type="button" 
+                                data-case-mode="title"
+                                class="case-mode-btn px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                            >
+                                Huruf Depan + Gelar
+                            </button>
+                            <button 
+                                type="button" 
+                                data-case-mode="upper"
+                                class="case-mode-btn px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                            >
+                                AUTO CAPITAL
+                            </button>
+                            <button 
+                                type="button" 
+                                data-case-mode="lower"
+                                class="case-mode-btn px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
+                            >
+                                lower case
+                            </button>
+                        </div>
+                    </div>
+
+                    <button 
+                        id="download-btn" 
+                        type="button"
+                        class="w-full inline-flex items-center justify-center gap-2.5 px-5 py-3 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-xl shadow-md shadow-blue-200 transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/40"
+                    >
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Unduh Satuan (form.docx)</span>
+                    </button>
+
+                    <!-- Tombol Simpan ke Daftar Antrean Batch -->
+                    <button 
+                        id="add-queue-btn" 
+                        type="button"
+                        class="w-full inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-xl transition-all focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    >
+                        <i data-lucide="folder-plus" class="w-4 h-4"></i>
+                        <span>Simpan ke Daftar Batch (+ Antrean)</span>
+                    </button>
+                </div>
+
+                <!-- Panel Daftar Antrean Batch & Unduh Arsip Sekaligus -->
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col gap-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="archive" class="w-4 h-4 text-amber-600"></i>
+                            <span class="text-sm font-bold text-slate-800">Daftar Dokumen Batch</span>
+                            <span id="queue-count-badge" class="text-xs font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full">0</span>
+                        </div>
+                        <button 
+                            id="clear-queue-btn" 
+                            type="button" 
+                            class="hidden text-xs font-medium text-rose-600 hover:text-rose-700 hover:underline"
+                        >
+                            Hapus Semua
+                        </button>
+                    </div>
+
+                    <!-- Daftar Item Antrean -->
+                    <div id="queue-list-container" class="flex flex-col gap-2 max-h-48 overflow-y-auto custom-scroll pr-1">
+                        <div class="text-center py-4 px-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                            <p class="text-xs text-slate-500">Belum ada dokumen di daftar batch.</p>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Isi form lalu klik <b>"Simpan ke Daftar Batch"</b> untuk mengumpulkan banyak file.</p>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Unduh Semua dalam Arsip -->
+                    <button 
+                        id="download-archive-btn" 
+                        type="button"
+                        disabled
+                        class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-amber-600 hover:bg-amber-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed rounded-xl shadow-sm transition-all"
+                    >
+                        <i data-lucide="package-check" class="w-4 h-4"></i>
+                        <span id="download-archive-label">Unduh Semua Arsip (.zip)</span>
+                    </button>
+                </div>
+
+                <!-- Kertas Pratinjau Dokumen (Simulasi Halaman A4) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden flex flex-col">
+                    <div class="bg-slate-50 border-b border-slate-200/80 px-4 py-2.5 flex items-center justify-between text-xs text-slate-500">
+                        <span class="font-medium">Tampilan Hasil di Microsoft Word</span>
+                        <span id="total-words-badge" class="font-semibold text-slate-600">0 Kata</span>
+                    </div>
+
+                    <!-- Area Kertas Putih -->
+                    <div id="live-preview-container" class="p-6 sm:p-8 bg-white max-h-[650px] overflow-y-auto custom-scroll text-slate-800 text-sm leading-relaxed">
+                        <!-- Konten pratinjau dirender secara dinamis oleh JavaScript -->
+                    </div>
+                </div>
+
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer Aplikasi -->
+    <footer class="py-5 text-center text-xs text-slate-400 border-t border-slate-200/60 mt-8">
+        <p>Dokumen hasil unduhan (.doc) dapat langsung dibuka dan diedit di Microsoft Word, WPS Office, maupun Google Docs.</p>
+    </footer>
+
+    <!-- Logika JavaScript Aplikasi -->
+    <script>
+        // Inisialisasi ikon Lucide
+        lucide.createIcons();
+
+        // Referensi Elemen Input
+        const inputs = {
+            filename: document.getElementById('input-filename'),
+            form: document.getElementById('input-form'),
+            fitur: document.getElementById('input-fitur'),
+            foto: document.getElementById('input-foto'),
+            video: document.getElementById('input-video'),
+            lovestory: document.getElementById('input-lovestory'),
+            note: document.getElementById('input-note')
+        };
+
+        // Referensi Elemen UI & Tombol
+        const previewContainer = document.getElementById('live-preview-container');
+        const previewFilenameBadge = document.getElementById('preview-filename-badge');
+        const totalWordsBadge = document.getElementById('total-words-badge');
+        const downloadBtn = document.getElementById('download-btn');
+        const addQueueBtn = document.getElementById('add-queue-btn');
+        const downloadArchiveBtn = document.getElementById('download-archive-btn');
+        const clearQueueBtn = document.getElementById('clear-queue-btn');
+        const queueListContainer = document.getElementById('queue-list-container');
+        const queueCountBadge = document.getElementById('queue-count-badge');
+        const resetBtn = document.getElementById('reset-btn');
+        const sampleBtn = document.getElementById('sample-btn');
+
+        // Referensi Modal Konfirmasi
+        const resetModal = document.getElementById('reset-modal');
+        const resetModalContent = document.getElementById('reset-modal-content');
+        const cancelResetBtn = document.getElementById('cancel-reset-btn');
+        const confirmResetBtn = document.getElementById('confirm-reset-btn');
+
+        // Kunci LocalStorage
+        const STORAGE_KEY = 'wordbrief_undangan_data_v1';
+        const QUEUE_STORAGE_KEY = 'wordbrief_batch_queue_v1';
+        const CASE_MODE_STORAGE_KEY = 'wordbrief_case_mode_v1';
+        const LAST_ACTIVE_DATE_KEY = 'wordbrief_active_date_v1';
+
+        /**
+         * Mengembalikan string tanggal hari ini dalam format YYYY-MM-DD (waktu lokal perangkat)
+         */
+        function getTodayDateStamp() {
+            const d = new Date();
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        }
+
+        /**
+         * Membersihkan data draf & antrean secara otomatis jika sudah berganti hari
+         */
+        function enforceDailyAutoReset() {
+            const todayStamp = getTodayDateStamp();
+            try {
+                const lastDate = localStorage.getItem(LAST_ACTIVE_DATE_KEY);
+                if (lastDate && lastDate !== todayStamp) {
+                    localStorage.removeItem(STORAGE_KEY);
+                    localStorage.removeItem(QUEUE_STORAGE_KEY);
+                    localStorage.setItem(LAST_ACTIVE_DATE_KEY, todayStamp);
+                    return true; // Menandakan data hari kemarin baru saja dibersihkan
+                }
+                localStorage.setItem(LAST_ACTIVE_DATE_KEY, todayStamp);
+            } catch (e) {}
+            return false;
+        }
+
+        /**
+         * Generator arsip ZIP murni JavaScript (100% Offline tanpa library eksternal)
+         * Digunakan otomatis sebagai cadangan jika aplikasi dibuka tanpa koneksi internet
+         */
+        const OfflineZipBuilder = (() => {
+            const crcTable = new Uint32Array(256);
+            for (let i = 0; i < 256; i++) {
+                let c = i;
+                for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+                crcTable[i] = c;
+            }
+            function crc32(bytes) {
+                let crc = 0xFFFFFFFF;
+                for (let i = 0; i < bytes.length; i++) {
+                    crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 0xFF];
+                }
+                return (crc ^ 0xFFFFFFFF) >>> 0;
+            }
+            function strToUtf8(str) {
+                return new TextEncoder().encode(str);
+            }
+            return class {
+                constructor() {
+                    this.entries = [];
+                }
+                file(path, content) {
+                    const data = content instanceof Uint8Array ? content : strToUtf8(String(content));
+                    this.entries.push({ name: strToUtf8(path), data, crc: crc32(data) });
+                }
+                async generateBlob(mimeType = 'application/zip') {
+                    const localChunks = [];
+                    const centralChunks = [];
+                    let offset = 0;
+
+                    for (const entry of this.entries) {
+                        const localHeader = new Uint8Array(30 + entry.name.length);
+                        const lv = new DataView(localHeader.buffer);
+                        lv.setUint32(0, 0x04034b50, true);
+                        lv.setUint16(4, 20, true);
+                        lv.setUint16(6, 0x0800, true); // UTF-8 flag
+                        lv.setUint16(8, 0, true);      // Store (no compression)
+                        lv.setUint32(14, entry.crc, true);
+                        lv.setUint32(18, entry.data.length, true);
+                        lv.setUint32(22, entry.data.length, true);
+                        lv.setUint16(26, entry.name.length, true);
+                        localHeader.set(entry.name, 30);
+
+                        localChunks.push(localHeader, entry.data);
+
+                        const centralHeader = new Uint8Array(46 + entry.name.length);
+                        const cv = new DataView(centralHeader.buffer);
+                        cv.setUint32(0, 0x02014b50, true);
+                        cv.setUint16(4, 20, true);
+                        cv.setUint16(6, 20, true);
+                        cv.setUint16(8, 0x0800, true);
+                        cv.setUint16(10, 0, true);
+                        cv.setUint32(16, entry.crc, true);
+                        cv.setUint32(20, entry.data.length, true);
+                        cv.setUint32(24, entry.data.length, true);
+                        cv.setUint16(28, entry.name.length, true);
+                        cv.setUint32(42, offset, true);
+                        centralHeader.set(entry.name, 46);
+
+                        centralChunks.push(centralHeader);
+                        offset += localHeader.length + entry.data.length;
+                    }
+
+                    const centralSize = centralChunks.reduce((sum, c) => sum + c.length, 0);
+                    const eocd = new Uint8Array(22);
+                    const ev = new DataView(eocd.buffer);
+                    ev.setUint32(0, 0x06054b50, true);
+                    ev.setUint16(8, this.entries.length, true);
+                    ev.setUint16(10, this.entries.length, true);
+                    ev.setUint32(12, centralSize, true);
+                    ev.setUint32(16, offset, true);
+
+                    return new Blob([...localChunks, ...centralChunks, eocd], { type: mimeType });
+                }
+            };
+        })();
+
+        // State Array untuk menampung banyak dokumen
+        let batchQueue = [];
+        // State mode format huruf: 'default' | 'title' | 'upper' | 'lower'
+        let currentCaseMode = 'default';
+
+        // Daftar kamus baku penulisan gelar akademik, sapaan, & singkatan umum di Indonesia
+        const ACADEMIC_TITLE_MAP = {
+            // Sarjana (S1)
+            's.kom': 'S.Kom', 'skom': 'S.Kom',
+            's.pd': 'S.Pd', 'spd': 'S.Pd',
+            's.t': 'S.T', 'st': 'S.T',
+            's.e': 'S.E', 'se': 'S.E',
+            's.h': 'S.H', 'sh': 'S.H',
+            's.sos': 'S.Sos', 'ssos': 'S.Sos',
+            's.si': 'S.Si', 'ssi': 'S.Si',
+            's.ag': 'S.Ag', 'sag': 'S.Ag',
+            's.ip': 'S.IP', 'sip': 'S.IP',
+            's.psi': 'S.Psi', 'spsi': 'S.Psi',
+            's.ak': 'S.Ak', 'sak': 'S.Ak',
+            's.kep': 'S.Kep', 'skep': 'S.Kep',
+            's.farm': 'S.Farm', 'sfarm': 'S.Farm',
+            's.ked': 'S.Ked', 'sked': 'S.Ked',
+            's.gizi': 'S.Gz', 's.gz': 'S.Gz',
+            's.hut': 'S.Hut', 'shut': 'S.Hut',
+            's.pt': 'S.Pt', 'spt': 'S.Pt',
+            's.pi': 'S.Pi', 'spi': 'S.Pi',
+            's.p': 'S.P',
+            's.sn': 'S.Sn', 'ssn': 'S.Sn',
+            's.hum': 'S.Hum', 'shum': 'S.Hum',
+            's.fil': 'S.Fil', 'sfil': 'S.Fil',
+            's.ikon': 'S.I.Kom', 's.i.kom': 'S.I.Kom',
+            's.tr.kom': 'S.Tr.Kom', 's.tr.keb': 'S.Tr.Keb', 's.tr.kep': 'S.Tr.Kep', 's.tr.t': 'S.Tr.T',
+            // Diploma (D3/D4)
+            'a.md': 'A.Md', 'amd': 'A.Md',
+            'a.md.kom': 'A.Md.Kom', 'amdkom': 'A.Md.Kom',
+            'a.md.keb': 'A.Md.Keb', 'amdkeb': 'A.Md.Keb',
+            'a.md.kep': 'A.Md.Kep', 'amdkep': 'A.Md.Kep',
+            'a.md.farm': 'A.Md.Farm', 'amdfarm': 'A.Md.Farm',
+            'a.md.ak': 'A.Md.Ak', 'amdak': 'A.Md.Ak',
+            'a.md.t': 'A.Md.T',
+            // Magister (S2) & Doktor (S3)
+            'm.kom': 'M.Kom', 'mkom': 'M.Kom',
+            'm.pd': 'M.Pd', 'mpd': 'M.Pd',
+            'm.m': 'M.M', 'mm': 'M.M',
+            'm.h': 'M.H', 'mh': 'M.H',
+            'm.si': 'M.Si', 'msi': 'M.Si',
+            'm.t': 'M.T', 'mt': 'M.T',
+            'm.sc': 'M.Sc', 'msc': 'M.Sc',
+            'm.a': 'M.A',
+            'm.kes': 'M.Kes', 'mkes': 'M.Kes',
+            'm.ak': 'M.Ak', 'mak': 'M.Ak',
+            'm.kn': 'M.Kn', 'mkn': 'M.Kn',
+            'm.ag': 'M.Ag', 'mag': 'M.Ag',
+            'm.psi': 'M.Psi', 'mpsi': 'M.Psi',
+            'm.b.a': 'M.B.A', 'mba': 'M.B.A',
+            'ph.d': 'Ph.D', 'phd': 'Ph.D',
+            // Profesi & Gelar Depan / Keagamaan / Sapaan
+            'dr': 'Dr.', 'dr.': 'Dr.',
+            'drs': 'Drs.', 'drs.': 'Drs.',
+            'dra': 'Dra.', 'dra.': 'Dra.',
+            'ir': 'Ir.', 'ir.': 'Ir.',
+            'prof': 'Prof.', 'prof.': 'Prof.',
+            'ns': 'Ns.', 'ns.': 'Ns.',
+            'apt': 'Apt.', 'apt.': 'Apt.',
+            'gr': 'Gr.', 'gr.': 'Gr.',
+            'h': 'H.', 'h.': 'H.',
+            'hj': 'Hj.', 'hj.': 'Hj.',
+            'kh': 'KH.', 'kh.': 'KH.',
+            'ust': 'Ust.', 'ust.': 'Ust.',
+            'ustz': 'Ustz.', 'ustz.': 'Ustz.',
+            'bpk': 'Bpk.', 'bpk.': 'Bpk.',
+            'alm': 'Alm.', 'alm.': 'Alm.',
+            'almh': 'Almh.', 'almh.': 'Almh.',
+            'a.n': 'a.n.', 'a.n.': 'a.n.',
+            // Zona Waktu, Bank & Singkatan Umum
+            'wib': 'WIB', 'wita': 'WITA', 'wit': 'WIT',
+            'bca': 'BCA', 'bri': 'BRI', 'bni': 'BNI', 'bsi': 'BSI', 'btn': 'BTN',
+            'ovo': 'OVO', 'gopay': 'GoPay', 'dana': 'DANA', 'shopeepay': 'ShopeePay',
+            'rsvp': 'RSVP', 'jl': 'Jl.', 'jl.': 'Jl.'
+        };
+
+        /**
+         * Mengubah teks menjadi Title Case (huruf depan besar per kata) + perbaikan otomatis penulisan gelar
+         */
+        function toTitleCaseWithTitles(text) {
+            return text.split(/(\s+)/).map(token => {
+                if (!token || /^\s+$/.test(token)) return token;
+
+                // Pisahkan tanda baca pembuka/penutup di pinggir kata (misal: "(s.kom)," -> "(" + "s.kom" + "),")
+                const match = token.match(/^([("'\[{<]*)(.+?)([)"'\]}>,:;!?]*)$/);
+                if (!match) return token;
+
+                const [, prefix, core, suffix] = match;
+                // Cek kecocokan di kamus gelar (dengan maupun tanpa titik di akhir)
+                const lowerCore = core.toLowerCase();
+                const lowerNoTrailingDot = lowerCore.replace(/\.+$/, '');
+
+                // Pertahankan huruf kapital setelah tanda titik pada gelar majemuk yang belum terdaftar (misal: S.Tr.Par)
+                if (ACADEMIC_TITLE_MAP[lowerCore]) {
+                    let fixed = ACADEMIC_TITLE_MAP[lowerCore];
+                    // Hindari titik ganda jika suffix sudah diawali titik
+                    if (fixed.endsWith('.') && suffix.startsWith('.')) {
+                        fixed = fixed.slice(0, -1);
+                    }
+                    return prefix + fixed + suffix;
+                }
+                if (ACADEMIC_TITLE_MAP[lowerNoTrailingDot]) {
+                    let fixed = ACADEMIC_TITLE_MAP[lowerNoTrailingDot];
+                    if (fixed.endsWith('.') && suffix.startsWith('.')) {
+                        fixed = fixed.slice(0, -1);
+                    }
+                    return prefix + fixed + suffix;
+                }
+
+                // Pola umum gelar dengan titik di tengah (contoh: S.Sos.I, M.Hum, A.Md.Kep)
+                if (/^[a-z]{1,3}(\.[a-z]{1,5})+\.?$/i.test(core)) {
+                    const formattedDotTitle = core.split('.').map(seg => {
+                        if (!seg) return '';
+                        return seg.charAt(0).toUpperCase() + seg.slice(1).toLowerCase();
+                    }).join('.');
+                    return prefix + formattedDotTitle + suffix;
+                }
+
+                // Kata biasa: kapitalkan huruf pertama tiap kata (termasuk kata berhubung tanda '-' atau '/')
+                const titleCased = core.split(/([-–—/])/).map(part => {
+                    if (/^[-–—/]$/.test(part) || !part) return part;
+                    return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+                }).join('');
+
+                return prefix + titleCased + suffix;
+            }).join('');
+        }
+
+        /**
+         * Menerapkan transformasi huruf (Standar Awal, Huruf Depan + Gelar, AUTO CAPITAL, atau lower case)
+         * Link URL (http/https/www) tetap dipertahankan agar tidak rusak saat di-klik di Word
+         */
+        function applyTextCase(text, mode = currentCaseMode) {
+            if (!text) return '';
+            if (mode === 'default') return text;
+
+            // Pisahkan segmen URL agar link GDrive/YouTube tetap valid
+            const urlRegex = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
+            return String(text).split(urlRegex).map((part, index) => {
+                if (index % 2 === 1) return part; // Pertahankan URL asli
+                if (mode === 'title') return toTitleCaseWithTitles(part);
+                return mode === 'upper' ? part.toUpperCase() : part.toLowerCase();
+            }).join('');
+        }
+
+        /**
+         * Mengubah mode format huruf dan memperbarui tampilan tombol & pratinjau
+         */
+        function setCaseMode(mode, notify = true) {
+            currentCaseMode = ['default', 'title', 'upper', 'lower'].includes(mode) ? mode : 'default';
+            try {
+                localStorage.setItem(CASE_MODE_STORAGE_KEY, currentCaseMode);
+            } catch (e) {}
+
+            const hintMap = {
+                default: 'Sesuai ketikan asli',
+                title: 'Huruf depan besar + gelar otomatis rapi',
+                upper: 'Semua teks HURUF KAPITAL',
+                lower: 'Semua teks huruf kecil'
+            };
+            const labelMap = {
+                default: 'Standar Awal',
+                title: 'Huruf Depan + Gelar',
+                upper: 'AUTO CAPITAL',
+                lower: 'lower case'
+            };
+
+            const hintEl = document.getElementById('case-mode-hint');
+            if (hintEl) hintEl.textContent = hintMap[currentCaseMode];
+
+            document.querySelectorAll('.case-mode-btn').forEach(btn => {
+                const isActive = btn.dataset.caseMode === currentCaseMode;
+                btn.className = isActive
+                    ? 'case-mode-btn px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-all bg-blue-600 text-white border-blue-600 shadow-xs'
+                    : 'case-mode-btn px-2 py-1.5 text-[11px] font-semibold rounded-lg border transition-all bg-white text-slate-700 border-slate-200 hover:bg-slate-100';
+            });
+
+            updateLivePreview();
+            if (notify) {
+                showToast(`Format huruf diubah ke "${labelMap[currentCaseMode]}".`, 'success');
+            }
+        }
+
+        /**
+         * Menghasilkan nama file arsip otomatis berdasarkan tanggal hari ini (contoh: "08 Desember 2026.zip")
+         */
+        function getTodayArchiveFileName() {
+            const now = new Date();
+            const bulanIndo = [
+                'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+                'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+            ];
+            const day = String(now.getDate()).padStart(2, '0');
+            const monthName = bulanIndo[now.getMonth()];
+            const year = now.getFullYear();
+            return `${day} ${monthName} ${year}.zip`;
+        }
+
+        /**
+         * Memperbarui label nama file arsip pada tombol unduh batch
+         */
+        function updateArchiveButtonLabel() {
+            const archiveLabelEl = document.getElementById('download-archive-label');
+            if (!archiveLabelEl) return;
+            const archiveName = getTodayArchiveFileName();
+            archiveLabelEl.textContent = `Unduh Arsip (${archiveName})`;
+        }
+
+        /**
+         * Menampilkan notifikasi toast di pojok kanan atas
+         */
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-600 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+
+            const toast = document.createElement('div');
+            toast.className = `${colors[type] || colors.success} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 pointer-events-auto transition-all duration-300 opacity-0 translate-y-2`;
+            toast.textContent = message;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove('opacity-0', 'translate-y-2');
+                toast.classList.add('opacity-100', 'translate-y-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        /**
+         * Membersihkan karakter HTML/XML berbahaya agar aman dirender dan masuk ke OpenXML
+         */
+        function escapeHtml(text) {
+            if (!text) return '';
+            return String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        /**
+         * Mengambil nama folder klien yang bersih dari input 1
+         */
+        function getCleanFolderName() {
+            const raw = (inputs.filename.value || '').trim().replace(/\.(doc|docx)$/i, '');
+            const clean = raw.replace(/[\\/:*?"<>|]/g, '_').trim();
+            return clean || 'Dokumen_Undangan';
+        }
+
+        /**
+         * Mengubah teks multi-baris menjadi HTML dengan <br> untuk Live Preview
+         */
+        function formatMultilineToHtml(text) {
+            if (!text || text.trim() === '') {
+                return '<span class="text-slate-400 italic">Belum diisi...</span>';
+            }
+            const transformed = applyTextCase(text.trim(), currentCaseMode);
+            return escapeHtml(transformed).replace(/\r?\n/g, '<br>');
+        }
+
+        /**
+         * Menyimpan seluruh isian form ke localStorage secara otomatis
+         */
+        function saveToStorage() {
+            try {
+                localStorage.setItem(LAST_ACTIVE_DATE_KEY, getTodayDateStamp());
+                const payload = {
+                    filename: inputs.filename.value,
+                    form: inputs.form.value,
+                    fitur: inputs.fitur.value,
+                    foto: inputs.foto.value,
+                    video: inputs.video.value,
+                    lovestory: inputs.lovestory.value,
+                    note: inputs.note.value
+                };
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            } catch (e) {}
+        }
+
+        /**
+         * Memperbarui pratinjau langsung dokumen Word (2 Kolom) dan statistik kata
+         */
+        function updateLivePreview() {
+            saveToStorage();
+
+            const folderName = getCleanFolderName();
+            const nextOrder = batchQueue.length + 1;
+            previewFilenameBadge.textContent = `${nextOrder}. ${folderName}/form.docx`;
+
+            // Hitung total kata dari 6 kolom isi
+            const combinedText = [
+                inputs.form.value,
+                inputs.fitur.value,
+                inputs.foto.value,
+                inputs.video.value,
+                inputs.lovestory.value,
+                inputs.note.value
+            ].join(' ').trim();
+
+            const wordCount = combinedText ? combinedText.split(/\s+/).filter(Boolean).length : 0;
+            totalWordsBadge.textContent = `${wordCount} Kata`;
+
+            const docTitle = escapeHtml(folderName.toUpperCase());
+
+            previewContainer.innerHTML = `
+                <div class="border-b-2 border-slate-800 pb-3 mb-4 text-center">
+                    <h2 class="text-base font-bold text-slate-900 tracking-wide">${docTitle}</h2>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Formulir Brief Data Klien &amp; Undangan Digital</p>
+                </div>
+
+                <!-- Simulasi Multi-Column Flow (Columns > Two) seperti di Microsoft Word -->
+                <div class="columns-1 sm:columns-2 gap-6 text-xs [column-rule:1px_solid_#e2e8f0]">
+                    <div class="break-inside-avoid-column mb-3.5">
+                        <div class="font-bold text-blue-700 border-b border-slate-200 pb-1 mb-1.5">1. FORM (DATA UTAMA)</div>
+                        <div class="text-slate-700 leading-relaxed">${formatMultilineToHtml(inputs.form.value)}</div>
+                    </div>
+                    <div class="break-inside-avoid-column mb-3.5">
+                        <div class="font-bold text-blue-700 border-b border-slate-200 pb-1 mb-1.5">2. FITUR UNDANGAN</div>
+                        <div class="text-slate-700 leading-relaxed">${formatMultilineToHtml(inputs.fitur.value)}</div>
+                    </div>
+                    <div class="break-inside-avoid-column mb-3.5">
+                        <div class="font-bold text-blue-700 border-b border-slate-200 pb-1 mb-1.5">3. FOTO</div>
+                        <div class="text-slate-700 leading-relaxed break-words">${formatMultilineToHtml(inputs.foto.value)}</div>
+                    </div>
+                    <div class="break-inside-avoid-column mb-3.5">
+                        <div class="font-bold text-blue-700 border-b border-slate-200 pb-1 mb-1.5">4. VIDEO</div>
+                        <div class="text-slate-700 leading-relaxed break-words">${formatMultilineToHtml(inputs.video.value)}</div>
+                    </div>
+                    <div class="break-inside-avoid-column mb-3.5">
+                        <div class="font-bold text-blue-700 border-b border-slate-200 pb-1 mb-1.5">5. LOVE STORY</div>
+                        <div class="text-slate-700 leading-relaxed">${formatMultilineToHtml(inputs.lovestory.value)}</div>
+                    </div>
+                    <div class="break-inside-avoid-column mb-3.5">
+                        <div class="font-bold text-blue-700 border-b border-slate-200 pb-1 mb-1.5">6. NOTE / CATATAN</div>
+                        <div class="text-slate-700 leading-relaxed">${formatMultilineToHtml(inputs.note.value)}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Membangun file .docx (OpenXML) asli menggunakan fitur native Columns > Two Microsoft Word (tanpa tabel)
+         */
+        async function generateRealDocxBlob(dataObj) {
+            const activeMode = dataObj.caseMode || currentCaseMode;
+            const rawTitle = dataObj.folderName || dataObj.filename || '';
+            const cleanBaseTitle = rawTitle.trim()
+                ? rawTitle.trim().replace(/\.(doc|docx)$/i, '')
+                : 'Data Klien & Undangan Digital';
+            const docTitle = activeMode === 'lower'
+                ? cleanBaseTitle.toLowerCase()
+                : cleanBaseTitle.toUpperCase();
+
+            // Helper untuk mengubah teks multi-baris menjadi paragraf OpenXML (<w:p>)
+            function textToWordParagraphs(text, emptyFallback = '-') {
+                const isPlaceholder = (!text || text.trim() === '');
+                const cleanText = isPlaceholder ? emptyFallback : applyTextCase(text.trim(), activeMode);
+                const lines = cleanText.split(/\r?\n/);
+
+                return lines.map((line, idx) => {
+                    const escapedLine = escapeHtml(line);
+                    const colorAttr = isPlaceholder ? '<w:color w:val="94A3B8"/><w:i/>' : '<w:color w:val="1E293B"/>';
+                    const spacingAttr = idx === lines.length - 1 ? '<w:spacing w:after="100"/>' : '<w:spacing w:after="24"/>';
+                    return `
+                        <w:p>
+                            <w:pPr>${spacingAttr}</w:pPr>
+                            <w:r>
+                                <w:rPr>
+                                    <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>
+                                    <w:sz w:val="20"/>
+                                    ${colorAttr}
+                                </w:rPr>
+                                <w:t xml:space="preserve">${escapedLine}</w:t>
+                            </w:r>
+                        </w:p>
+                    `;
+                }).join('');
+            }
+
+            // Helper untuk membuat heading bagian dengan keepNext agar judul tidak terpisah dari isinya
+            function buildSectionBlock(title, contentText) {
+                return `
+                    <w:p>
+                        <w:pPr>
+                            <w:keepNext/>
+                            <w:spacing w:before="80" w:after="40"/>
+                            <w:pBdr>
+                                <w:bottom w:val="single" w:sz="6" w:space="2" w:color="CBD5E1"/>
+                            </w:pBdr>
+                        </w:pPr>
+                        <w:r>
+                            <w:rPr>
+                                <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>
+                                <w:b/>
+                                <w:color w:val="1D4ED8"/>
+                                <w:sz w:val="20"/>
+                            </w:rPr>
+                            <w:t>${escapeHtml(title)}</w:t>
+                        </w:r>
+                    </w:p>
+                    ${textToWordParagraphs(contentText)}
+                `;
+            }
+
+            const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+    <w:body>
+        <!-- Bagian 1: Header Judul 1 Kolom Penuh di Tengah -->
+        <w:p>
+            <w:pPr>
+                <w:jc w:val="center"/>
+                <w:spacing w:after="40"/>
+            </w:pPr>
+            <w:r>
+                <w:rPr>
+                    <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>
+                    <w:b/>
+                    <w:color w:val="0F172A"/>
+                    <w:sz w:val="30"/>
+                </w:rPr>
+                <w:t>${escapeHtml(docTitle)}</w:t>
+            </w:r>
+        </w:p>
+        <!-- Subjudul + Continuous Section Break agar bagian atas tetap 1 kolom -->
+        <w:p>
+            <w:pPr>
+                <w:jc w:val="center"/>
+                <w:spacing w:after="160"/>
+                <w:pBdr>
+                    <w:bottom w:val="single" w:sz="12" w:space="6" w:color="1E293B"/>
+                </w:pBdr>
+                <w:sectPr>
+                    <w:type w:val="continuous"/>
+                    <w:pgSz w:w="11906" w:h="16838"/>
+                    <w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="567" w:footer="567" w:gutter="0"/>
+                    <w:cols w:num="1" w:space="720"/>
+                </w:sectPr>
+            </w:pPr>
+            <w:r>
+                <w:rPr>
+                    <w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>
+                    <w:color w:val="64748B"/>
+                    <w:sz w:val="18"/>
+                </w:rPr>
+                <w:t>Formulir Brief Data Klien &amp; Undangan Digital</w:t>
+            </w:r>
+        </w:p>
+
+        <!-- Bagian 2: Konten Mengalir Otomatis dalam 2 Kolom (Columns > Two) -->
+        ${buildSectionBlock('1. FORM (DATA UTAMA)', dataObj.form)}
+        ${buildSectionBlock('2. FITUR UNDANGAN', dataObj.fitur)}
+        ${buildSectionBlock('3. FOTO', dataObj.foto)}
+        ${buildSectionBlock('4. VIDEO', dataObj.video)}
+        ${buildSectionBlock('5. LOVE STORY', dataObj.lovestory)}
+        ${buildSectionBlock('6. NOTE / CATATAN', dataObj.note)}
+
+        <!-- Pengaturan Section Akhir: Layout > Columns > Two dengan garis pemisah tengah -->
+        <w:sectPr>
+            <w:type w:val="continuous"/>
+            <w:pgSz w:w="11906" w:h="16838"/>
+            <w:pgMar w:top="850" w:right="850" w:bottom="850" w:left="850" w:header="567" w:footer="567" w:gutter="0"/>
+            <w:cols w:num="2" w:space="480" w:sep="1"/>
+        </w:sectPr>
+    </w:body>
+</w:document>`;
+
+            const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+    <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+    <Default Extension="xml" ContentType="application/xml"/>
+    <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+</Types>`;
+
+            const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+    <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>`;
+
+            const docMime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+            if (typeof JSZip !== 'undefined') {
+                const docxZip = new JSZip();
+                docxZip.file('[Content_Types].xml', contentTypesXml);
+                docxZip.folder('_rels').file('.rels', relsXml);
+                docxZip.folder('word').file('document.xml', documentXml);
+                return await docxZip.generateAsync({ type: 'blob', mimeType: docMime });
+            }
+
+            // Fallback 100% Offline jika JSZip CDN tidak terunduh saat tanpa internet
+            const offlineDocx = new OfflineZipBuilder();
+            offlineDocx.file('[Content_Types].xml', contentTypesXml);
+            offlineDocx.file('_rels/.rels', relsXml);
+            offlineDocx.file('word/document.xml', documentXml);
+            return await offlineDocx.generateBlob(docMime);
+        }
+
+        /**
+         * Mengekspor dan mengunduh data form ke file Microsoft Word (form.docx) asli secara satuan
+         */
+        async function exportToWord(customData = null) {
+            const activeData = customData || {
+                folderName: getCleanFolderName(),
+                caseMode: currentCaseMode,
+                form: inputs.form.value,
+                fitur: inputs.fitur.value,
+                foto: inputs.foto.value,
+                video: inputs.video.value,
+                lovestory: inputs.lovestory.value,
+                note: inputs.note.value
+            };
+
+            const hasContent = [
+                activeData.form,
+                activeData.fitur,
+                activeData.foto,
+                activeData.video,
+                activeData.lovestory,
+                activeData.note
+            ].some(val => (val || '').trim() !== '');
+
+            if (!hasContent) {
+                showToast('Harap isi minimal salah satu kolom data sebelum mengunduh.', 'warning');
+                if (!customData) inputs.form.focus();
+                return;
+            }
+
+            try {
+                const fileName = 'form.docx';
+                const blob = await generateRealDocxBlob(activeData);
+
+                const url = URL.createObjectURL(blob);
+                const downloadLink = document.createElement('a');
+                downloadLink.href = url;
+                downloadLink.download = fileName;
+                
+                document.body.appendChild(downloadLink);
+                downloadLink.click();
+                
+                document.body.removeChild(downloadLink);
+                URL.revokeObjectURL(url);
+
+                const labelKlien = activeData.folderName || activeData.filename || 'Klien';
+                showToast(`File "form.docx" (${labelKlien}) berhasil diunduh!`, 'success');
+            } catch (error) {
+                console.error('Error export Word:', error);
+                showToast('Gagal membuat file Word. Silakan coba lagi.', 'error');
+            }
+        }
+
+        /**
+         * Menyimpan antrean batch ke localStorage
+         */
+        function saveQueueToStorage() {
+            try {
+                localStorage.setItem(LAST_ACTIVE_DATE_KEY, getTodayDateStamp());
+                localStorage.setItem(QUEUE_STORAGE_KEY, JSON.stringify(batchQueue));
+            } catch (e) {}
+        }
+
+        /**
+         * Merender tampilan daftar dokumen dalam antrean batch
+         */
+        function renderBatchQueue() {
+            queueCountBadge.textContent = batchQueue.length;
+            downloadArchiveBtn.disabled = batchQueue.length === 0;
+            updateArchiveButtonLabel();
+
+            if (batchQueue.length === 0) {
+                clearQueueBtn.classList.add('hidden');
+                queueListContainer.innerHTML = `
+                    <div class="text-center py-4 px-3 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                        <p class="text-xs text-slate-500">Belum ada dokumen di daftar batch.</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Isi form lalu klik <b>"Simpan ke Daftar Batch"</b> untuk mengumpulkan banyak file.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            clearQueueBtn.classList.remove('hidden');
+            queueListContainer.innerHTML = batchQueue.map((item, idx) => {
+                const displayName = item.folderName || (item.filename || 'Dokumen_Undangan').replace(/\.(doc|docx)$/i, '');
+                const fullFolderPath = `${idx + 1}. ${displayName}/form.docx`;
+                return `
+                <div class="flex items-center justify-between gap-2 p-2.5 bg-slate-50 hover:bg-slate-100/80 border border-slate-200/80 rounded-xl transition-colors">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="w-5 h-5 rounded-md bg-amber-100 text-amber-800 text-[11px] font-bold flex items-center justify-center shrink-0">
+                            ${idx + 1}
+                        </span>
+                        <div class="min-w-0">
+                            <p class="text-xs font-semibold text-slate-700 truncate" title="${escapeHtml(fullFolderPath)}">
+                                ${idx + 1}. ${escapeHtml(displayName)}
+                            </p>
+                            <p class="text-[10px] text-slate-400 font-medium flex items-center gap-1">
+                                <i data-lucide="file-text" class="w-2.5 h-2.5"></i> form.docx
+                            </p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button 
+                            type="button" 
+                            onclick="loadQueueItemToForm(${idx})"
+                            title="Muat kembali ke form untuk diedit"
+                            class="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                        >
+                            <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button 
+                            type="button" 
+                            onclick="downloadSingleFromQueue(${idx})"
+                            title="Unduh file form.docx ini saja"
+                            class="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                        >
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button 
+                            type="button" 
+                            onclick="removeQueueItem(${idx})"
+                            title="Hapus dari daftar"
+                            class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                        >
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            `;
+            }).join('');
+
+            lucide.createIcons({ root: queueListContainer });
+        }
+
+        /**
+         * Menambahkan data form saat ini ke dalam daftar antrean batch
+         */
+        function addCurrentToBatchQueue() {
+            const hasContent = [
+                inputs.form.value,
+                inputs.fitur.value,
+                inputs.foto.value,
+                inputs.video.value,
+                inputs.lovestory.value,
+                inputs.note.value
+            ].some(val => val.trim() !== '');
+
+            if (!hasContent) {
+                showToast('Isi minimal salah satu kolom data terlebih dahulu.', 'warning');
+                inputs.form.focus();
+                return;
+            }
+
+            const folderName = getCleanFolderName();
+            const orderNumber = batchQueue.length + 1;
+
+            batchQueue.push({
+                id: Date.now(),
+                folderName: folderName,
+                caseMode: currentCaseMode,
+                form: inputs.form.value,
+                fitur: inputs.fitur.value,
+                foto: inputs.foto.value,
+                video: inputs.video.value,
+                lovestory: inputs.lovestory.value,
+                note: inputs.note.value
+            });
+
+            saveQueueToStorage();
+            renderBatchQueue();
+
+            // Otomatis kosongkan seluruh 7 kolom form setelah berhasil masuk antrean
+            Object.values(inputs).forEach(input => {
+                input.value = '';
+            });
+            updateLivePreview();
+            inputs.filename.focus();
+
+            showToast(`Folder "${orderNumber}. ${folderName}" berisi form.docx masuk antrean!`, 'success');
+        }
+
+        /**
+         * Memuat item antrean kembali ke form editor
+         */
+        window.loadQueueItemToForm = function(index) {
+            const item = batchQueue[index];
+            if (!item) return;
+
+            const displayName = item.folderName || (item.filename || '').replace(/\.(doc|docx)$/i, '');
+            inputs.filename.value = displayName;
+            inputs.form.value = item.form;
+            inputs.fitur.value = item.fitur;
+            inputs.foto.value = item.foto;
+            inputs.video.value = item.video;
+            inputs.lovestory.value = item.lovestory;
+            inputs.note.value = item.note;
+
+            updateLivePreview();
+            showToast(`Data "${displayName}" dimuat ke editor.`, 'success');
+        };
+
+        /**
+         * Mengunduh satu file .doc dari daftar antrean
+         */
+        window.downloadSingleFromQueue = function(index) {
+            const item = batchQueue[index];
+            if (item) exportToWord(item);
+        };
+
+        /**
+         * Menghapus satu item dari daftar antrean
+         */
+        window.removeQueueItem = function(index) {
+            const removed = batchQueue.splice(index, 1)[0];
+            saveQueueToStorage();
+            renderBatchQueue();
+            updateLivePreview();
+            if (removed) {
+                const removedName = removed.folderName || removed.filename || 'Item';
+                showToast(`Folder "${removedName}" dihapus dari daftar.`, 'warning');
+            }
+        };
+
+        /**
+         * Mengosongkan seluruh daftar antrean batch
+         */
+        function clearAllQueue() {
+            batchQueue = [];
+            saveQueueToStorage();
+            renderBatchQueue();
+            updateLivePreview();
+            showToast('Semua daftar dokumen batch telah dikosongkan.', 'warning');
+        }
+
+        /**
+         * Mengunduh seluruh dokumen dalam daftar antrean menjadi 1 file arsip (.zip)
+         * Setiap item dimasukkan ke dalam folder bernomor urut: "1. nama_klien/form.docx"
+         */
+        async function downloadAllAsArchive() {
+            if (batchQueue.length === 0) {
+                showToast('Daftar batch masih kosong.', 'warning');
+                return;
+            }
+
+            try {
+                downloadArchiveBtn.disabled = true;
+                const useJszip = typeof JSZip !== 'undefined';
+                const zip = useJszip ? new JSZip() : new OfflineZipBuilder();
+
+                for (let index = 0; index < batchQueue.length; index++) {
+                    const item = batchQueue[index];
+                    const cleanFolder = (item.folderName || (item.filename || 'Dokumen_Undangan').replace(/\.(doc|docx)$/i, ''))
+                        .replace(/[\\/:*?"<>|]/g, '_');
+                    const numberedFolderPath = `${index + 1}. ${cleanFolder}/form.docx`;
+                    const docxBlob = await generateRealDocxBlob({ ...item, caseMode: currentCaseMode });
+                    if (useJszip) {
+                        zip.file(numberedFolderPath, docxBlob);
+                    } else {
+                        const buf = new Uint8Array(await docxBlob.arrayBuffer());
+                        zip.file(numberedFolderPath, buf);
+                    }
+                }
+
+                const archiveBlob = useJszip
+                    ? await zip.generateAsync({ type: 'blob' })
+                    : await zip.generateBlob('application/zip');
+                const archiveName = getTodayArchiveFileName();
+
+                const url = URL.createObjectURL(archiveBlob);
+                const downloadLink = document.createElement('a');
+                downloadLink.href = url;
+                downloadLink.download = archiveName;
+
+                document.body.appendChild(downloadLink);
+                downloadLink.click();
+                document.body.removeChild(downloadLink);
+                URL.revokeObjectURL(url);
+
+                showToast(`Berhasil mengunduh ${batchQueue.length} folder klien dalam arsip "${archiveName}"!`, 'success');
+            } catch (err) {
+                console.error('Error membuat arsip:', err);
+                showToast('Terjadi kesalahan saat membuat file arsip.', 'error');
+            } finally {
+                downloadArchiveBtn.disabled = batchQueue.length === 0;
+            }
+        }
+
+        /**
+         * Mengisi formulir dengan contoh data lengkap untuk pengujian cepat
+         */
+        function fillSampleData() {
+            inputs.filename.value = 'naza & izar';
+            inputs.form.value = 
+`Mempelai Wanita: Rina Amelia, S.Kom
+Putri pertama dari Bapak Hendra Wijaya & Ibu Siti Aminah
+
+Mempelai Pria: Budi Santoso, S.T
+Putra kedua dari Bapak Ahmad Fauzi & Ibu Dewi Lestari
+
+Akad Nikah:
+Hari/Tanggal: Minggu, 20 Desember 2026
+Waktu: Pukul 08.00 - 10.00 WIB
+Tempat: Masjid Agung Al-Munawwar, Tulungagung
+
+Resepsi Pernikahan:
+Hari/Tanggal: Minggu, 20 Desember 2026
+Waktu: Pukul 11.00 - 14.00 WIB
+Tempat: Gedung Serbaguna Melati, Jl. Pahlawan No. 12`;
+
+            inputs.fitur.value = 
+`- Tema Undangan: Luxury Sage & Gold
+- Musik Latar: Instrumental Piano - Beautiful in White
+- Amplop Digital: Rekening BCA (1234567890 a.n Rina Amelia) & E-Wallet Dana
+- Buku Tamu & Konfirmasi Kehadiran (RSVP)
+- Hitung Mundur Acara (Countdown Timer)
+- Integrasi Penunjuk Arah Google Maps`;
+
+            inputs.foto.value = 'https://drive.google.com/drive/folders/contoh-foto-prewedding (Total 15 Foto)';
+            inputs.video.value = 'https://youtu.be/contoh-teaser-prewedding-rina-budi';
+            
+            inputs.lovestory.value = 
+`2021 - Awal Pertemuan
+Kami pertama kali bertemu saat menjadi panitia seminar teknologi di kampus. Dari sekadar rekan kerja, obrolan kami mulai berlanjut di luar kampus.
+
+2023 - Menjalin Komitmen
+Setelah dua tahun saling mengenal karakter masing-masing, kami memutuskan untuk menjalin hubungan yang lebih serius dan saling mendukung karier satu sama lain.
+
+2026 - Lamaran & Menuju Halal
+Atas izin dan restu kedua keluarga besar, kami melangsungkan prosesi lamaran pada Mei 2026 dan siap melangkah ke jenjang pernikahan di akhir tahun ini.`;
+
+            inputs.note.value = 
+`- Mohon penulisan gelar akademik kedua mempelai dan nama orang tua dicek kembali sebelum rilis.
+- Untuk foto sampul utama (cover) gunakan file foto nomor IMG_004.jpg.`;
+
+            updateLivePreview();
+            showToast('Contoh data berhasil diisikan ke formulir!', 'success');
+        }
+
+        /**
+         * Membuka modal konfirmasi reset form
+         */
+        function openResetModal() {
+            const isAllEmpty = Object.values(inputs).every(input => input.value.trim() === '');
+            if (isAllEmpty) {
+                showToast('Semua kolom formulir sudah kosong.', 'warning');
+                return;
+            }
+
+            resetModal.classList.remove('hidden');
+            resetModal.classList.add('flex');
+            requestAnimationFrame(() => {
+                resetModalContent.classList.remove('scale-95', 'opacity-0');
+                resetModalContent.classList.add('scale-100', 'opacity-100');
+            });
+        }
+
+        /**
+         * Menutup modal konfirmasi reset form
+         */
+        function closeResetModal() {
+            resetModalContent.classList.remove('scale-100', 'opacity-100');
+            resetModalContent.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => {
+                resetModal.classList.add('hidden');
+                resetModal.classList.remove('flex');
+            }, 200);
+        }
+
+        /**
+         * Mengosongkan seluruh 7 input form
+         */
+        function resetAllInputs() {
+            Object.values(inputs).forEach(input => {
+                input.value = '';
+            });
+            updateLivePreview();
+            closeResetModal();
+            inputs.filename.focus();
+            showToast('Seluruh formulir berhasil dikosongkan.', 'success');
+        }
+
+        // Pasang event listener 'input' pada semua 7 kolom agar Live Preview & Auto-Save berjalan real-time
+        Object.values(inputs).forEach(inputEl => {
+            inputEl.addEventListener('input', updateLivePreview);
+        });
+
+        // Event listener pilihan format huruf (Standar Awal / AUTO CAPITAL / lower case)
+        document.querySelectorAll('.case-mode-btn').forEach(btn => {
+            btn.addEventListener('click', () => setCaseMode(btn.dataset.caseMode, true));
+        });
+
+        // Event listener tombol aksi
+        downloadBtn.addEventListener('click', () => exportToWord());
+        addQueueBtn.addEventListener('click', addCurrentToBatchQueue);
+        downloadArchiveBtn.addEventListener('click', downloadAllAsArchive);
+        clearQueueBtn.addEventListener('click', clearAllQueue);
+        sampleBtn.addEventListener('click', fillSampleData);
+        resetBtn.addEventListener('click', openResetModal);
+        cancelResetBtn.addEventListener('click', closeResetModal);
+        confirmResetBtn.addEventListener('click', resetAllInputs);
+
+        // Tutup modal jika area luar diklik
+        resetModal.addEventListener('click', (e) => {
+            if (e.target === resetModal) {
+                closeResetModal();
+            }
+        });
+
+        // Muat data tersimpan dari localStorage saat halaman pertama kali dibuka
+        window.addEventListener('DOMContentLoaded', () => {
+            const wasDailyReset = enforceDailyAutoReset();
+            try {
+                if (!wasDailyReset) {
+                    const savedRaw = localStorage.getItem(STORAGE_KEY);
+                    if (savedRaw) {
+                        const savedData = JSON.parse(savedRaw);
+                        if (savedData.filename !== undefined) inputs.filename.value = savedData.filename;
+                        if (savedData.form !== undefined) inputs.form.value = savedData.form;
+                        if (savedData.fitur !== undefined) inputs.fitur.value = savedData.fitur;
+                        if (savedData.foto !== undefined) inputs.foto.value = savedData.foto;
+                        if (savedData.video !== undefined) inputs.video.value = savedData.video;
+                        if (savedData.lovestory !== undefined) inputs.lovestory.value = savedData.lovestory;
+                        if (savedData.note !== undefined) inputs.note.value = savedData.note;
+                    }
+
+                    const savedQueueRaw = localStorage.getItem(QUEUE_STORAGE_KEY);
+                    if (savedQueueRaw) {
+                        const parsedQueue = JSON.parse(savedQueueRaw);
+                        if (Array.isArray(parsedQueue)) {
+                            batchQueue = parsedQueue;
+                        }
+                    }
+                }
+
+                const savedCaseMode = localStorage.getItem(CASE_MODE_STORAGE_KEY);
+                if (savedCaseMode) {
+                    currentCaseMode = savedCaseMode;
+                }
+            } catch (e) {
+                // Abaikan jika gagal membaca localStorage
+            }
+            setCaseMode(currentCaseMode, false);
+            renderBatchQueue();
+            updateArchiveButtonLabel();
+            if (wasDailyReset) {
+                showToast('Hari baru! Data draf & antrean kemarin telah otomatis dibersihkan.', 'success');
+            }
+        });
+    </script>
+</body>
+</html>
